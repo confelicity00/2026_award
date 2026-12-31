@@ -17,6 +17,7 @@ header small{letter-spacing:.3em;color:var(--gold)}
 h1{font-family:'Gowun Batang',serif;font-size:2rem;margin-top:6px;text-shadow:0 0 18px #f4cf7366}
 h2{font-family:'Gowun Batang',serif;font-size:1.25rem;margin-bottom:12px;text-align:center}
 .card{background:#ffffff12;border:1px solid #f4cf7355;border-radius:18px;padding:20px;margin-bottom:14px;backdrop-filter:blur(6px)}
+select{width:100%;font:inherit;padding:10px;border-radius:10px;background:var(--cream);color:var(--ink);margin-bottom:8px}
 input,textarea{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid #d9c9a0;background:var(--cream);color:var(--ink)}
 textarea{min-height:90px;resize:vertical}
 button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:12px 18px;background:linear-gradient(#ffe29a,#e0ac45);color:var(--ink);font-weight:bold}
@@ -246,15 +247,20 @@ function reasonView(){
   const r = S.results[detail];
   if (!show('reason:' + detail, `<div class="slide"><button class="ghost" id="back">← 집계표로</button>
     <div class="card" style="margin-top:12px"><h2>${esc(r.title)}</h2>
+    <select id="style" aria-label="목소리">${Object.keys(VOICES).map(k => `<option${k === voiceStyle ? ' selected' : ''}>${k}</option>`).join('')}</select>
     ${r.tally.map(t => `<p style="color:var(--gold);margin:14px 0 6px">${esc(t.nickname)} (${t.count}표)</p>` +
       r.reasons.filter(x => x.nickname === t.nickname).map(x => `<div class="reason"><button class="speak" aria-label="이유 읽어주기">🔊</button><span>${esc(x.reason)}</span></div>`).join('')).join('') || '<p class="muted">투표 없음</p>'}
     </div></div>`)) return;
   $('back').onclick = () => { stopSpeech(); detail = null; render(); };
+  $('style').onchange = e => { voiceStyle = e.target.value; stopSpeech(); };
   app.querySelectorAll('.speak').forEach(b => b.onclick = () => speak(b));
 }
 
 /* 이유 읽어주기 (브라우저 내장 TTS). 다시 누르면 정지 */
 let speaking = null;
+// [높낮이 0~2, 속도]
+const VOICES = {'🎲 랜덤':null, '🐥 꼬마':[1.9,1.15], '🐻 아저씨':[0.3,0.85], '⚡ 속사포':[1.2,1.8], '🐢 느릿느릿':[0.7,0.6], '🙂 기본':[1,1]};
+let voiceStyle = '🎲 랜덤';
 function stopSpeech(){
   if (speaking) speaking.textContent = '🔊';
   speaking = null;
@@ -267,6 +273,11 @@ function speak(btn){
   if (again) return;
   const u = new SpeechSynthesisUtterance(btn.nextElementSibling.textContent);
   u.lang = /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
+  const list = Object.values(VOICES).filter(Boolean);
+  [u.pitch, u.rate] = VOICES[voiceStyle] || list[Math.floor(Math.random() * list.length)];
+  const voices = (speechSynthesis.getVoices?.() || []).filter(v => v.lang.replace('_','-') === u.lang);
+  const better = voices.find(v => /Google|Natural|Premium|Enhanced/i.test(v.name));
+  if (better) u.voice = better;
   u.onend = u.onerror = () => { if (speaking === btn) stopSpeech(); };
   speaking = btn; btn.textContent = '⏹';
   speechSynthesis.speak(u);
