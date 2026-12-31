@@ -46,7 +46,9 @@ table{width:100%;border-collapse:collapse;margin-bottom:12px}
 th,td{padding:8px;border-bottom:1px solid #ffffff26;text-align:left}
 td:last-child,th:last-child{text-align:right}
 .who{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--gold);margin:14px 0 6px}
-.who button{background:none;border:1px solid var(--gold);color:var(--gold);padding:6px 14px}
+.title{display:flex;justify-content:center;align-items:center;gap:12px;margin-bottom:12px}
+.title h2{margin:0}
+.who button, .title button{flex:none;background:none;border:1px solid var(--gold);color:var(--gold);padding:6px 14px}
 .reason{background:var(--cream);color:var(--ink);border-radius:10px;padding:12px;margin-bottom:8px;white-space:pre-wrap;word-break:break-word}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:5;background:var(--red);padding:10px 18px;border-radius:99px;display:none;width:max-content;max-width:90vw}
 @media (prefers-reduced-motion:reduce){.float,.slide,.drop{animation-duration:.01s}canvas{display:none}}
@@ -245,15 +247,15 @@ function resultView(){
 function reasonView(){
   const r = S.results[detail];
   if (!show('reason:' + detail, `<div class="slide"><button class="ghost" id="back">← 집계표로</button>
-    <div class="card" style="margin-top:12px"><h2>${esc(r.title)}</h2>
-    ${r.tally.map(t => `<div class="person"><div class="who"><span>${esc(t.nickname)} (${t.count}표)</span><button class="speak" data-name="${esc(t.nickname)}" data-count="${t.count}" aria-label="${esc(t.nickname)} 님의 이유 모두 읽어주기">🔊</button></div>` +
+    <div class="card" style="margin-top:12px"><div class="title"><h2>${esc(r.title)}</h2><button class="speak" aria-label="이 질문의 결과 읽어주기">🔊</button></div>
+    ${r.tally.map(t => `<div class="person"><div class="who"><span>${esc(t.nickname)} (${t.count}표)</span></div>` +
       r.reasons.filter(x => x.nickname === t.nickname).map(x => `<div class="reason">${esc(x.reason)}</div>`).join('') + '</div>').join('') || '<p class="muted">투표 없음</p>'}
     </div></div>`)) return;
   $('back').onclick = () => { stopSpeech(); detail = null; render(); };
   app.querySelectorAll('.speak').forEach(b => b.onclick = () => speak(b));
 }
 
-/* 한 사람이 받은 이유를 이어서 읽기 (브라우저 내장 TTS). 다시 누르면 정지 */
+/* 질문, 득표, 이유를 이어서 읽기 (브라우저 내장 TTS). 다시 누르면 정지 */
 let speaking = null, queue = [], run = 0;   // queue: 재생 중 객체가 사라지지 않도록 보관
 // 음성 목록은 늦게 로드되므로 페이지를 열 때 미리 불러 둠 (첫 재생부터 같은 목소리)
 let voices = [];
@@ -278,14 +280,16 @@ function speak(btn){
   if (again) return;
   const mine = run;
   if (!voices.length) loadVoices();
-  // "이름 님, 두 표" 를 먼저 읽고 이유를 이어서 읽음
+  // 질문 → "이름 님이, 두 표를 받았습니다" → 이유들 → 다음 사람
   const num = ['','한','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세','열네','열다섯','열여섯'];
-  const intro = `${btn.dataset.name} 님이, ${num[btn.dataset.count] || btn.dataset.count} 표를 받았습니다.`;
-  const texts = [intro, ...[...btn.closest('.person').querySelectorAll('.reason')].map(el => el.textContent)];
-  queue = texts.map((text, i) => {
+  const r = S.results[detail];
+  const texts = [r.title, ...r.tally.flatMap(t => [
+    `${t.nickname} 님이, ${num[t.count] || t.count} 표를 받았습니다.`,
+    ...r.reasons.filter(x => x.nickname === t.nickname).map(x => x.reason)])];
+  queue = texts.map(text => {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1.1;   // 읽는 속도 (기본 1)
-    u.lang = i > 0 && /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
+    u.lang = /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
     const voice = pickVoice(u.lang);
     if (voice) u.voice = voice;
     u.onerror = () => { if (run === mine) stopSpeech(); };
