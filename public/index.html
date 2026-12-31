@@ -284,7 +284,7 @@ function speak(btn){
   const texts = [intro, ...[...btn.closest('.person').querySelectorAll('.reason')].map(el => el.textContent)];
   queue = texts.map((text, i) => {
     const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.2;   // 읽는 속도 (기본 1)
+    u.rate = 1.1;   // 읽는 속도 (기본 1)
     u.lang = i > 0 && /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
     const voice = pickVoice(u.lang);
     if (voice) u.voice = voice;
