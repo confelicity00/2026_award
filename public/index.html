@@ -17,7 +17,6 @@ header small{letter-spacing:.3em;color:var(--gold)}
 h1{font-family:'Gowun Batang',serif;font-size:2rem;margin-top:6px;text-shadow:0 0 18px #f4cf7366}
 h2{font-family:'Gowun Batang',serif;font-size:1.25rem;margin-bottom:12px;text-align:center}
 .card{background:#ffffff12;border:1px solid #f4cf7355;border-radius:18px;padding:20px;margin-bottom:14px;backdrop-filter:blur(6px)}
-select{width:100%;font:inherit;padding:10px;border-radius:10px;background:var(--cream);color:var(--ink);margin-bottom:8px}
 input,textarea{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid #d9c9a0;background:var(--cream);color:var(--ink)}
 textarea{min-height:90px;resize:vertical}
 button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:12px 18px;background:linear-gradient(#ffe29a,#e0ac45);color:var(--ink);font-weight:bold}
@@ -46,8 +45,8 @@ button:disabled{opacity:.4;cursor:default}
 table{width:100%;border-collapse:collapse;margin-bottom:12px}
 th,td{padding:8px;border-bottom:1px solid #ffffff26;text-align:left}
 td:last-child,th:last-child{text-align:right}
-.reason button{float:right;background:none;border:1px solid #c9b37a;padding:4px 10px;margin:0 0 4px 8px}
-.reason{display:flow-root}
+.who{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--gold);margin:14px 0 6px}
+.who button{background:none;border:1px solid var(--gold);color:var(--gold);padding:6px 14px}
 .reason{background:var(--cream);color:var(--ink);border-radius:10px;padding:12px;margin-bottom:8px;white-space:pre-wrap;word-break:break-word}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:5;background:var(--red);padding:10px 18px;border-radius:99px;display:none;width:max-content;max-width:90vw}
 @media (prefers-reduced-motion:reduce){.float,.slide,.drop{animation-duration:.01s}canvas{display:none}}
@@ -247,23 +246,19 @@ function reasonView(){
   const r = S.results[detail];
   if (!show('reason:' + detail, `<div class="slide"><button class="ghost" id="back">← 집계표로</button>
     <div class="card" style="margin-top:12px"><h2>${esc(r.title)}</h2>
-    <select id="style" aria-label="목소리">${Object.keys(VOICES).map(k => `<option${k === voiceStyle ? ' selected' : ''}>${k}</option>`).join('')}</select>
-    ${r.tally.map(t => `<p style="color:var(--gold);margin:14px 0 6px">${esc(t.nickname)} (${t.count}표)</p>` +
-      r.reasons.filter(x => x.nickname === t.nickname).map(x => `<div class="reason"><button class="speak" aria-label="이유 읽어주기">🔊</button><span>${esc(x.reason)}</span></div>`).join('')).join('') || '<p class="muted">투표 없음</p>'}
+    ${r.tally.map(t => `<div class="person"><div class="who"><span>${esc(t.nickname)} (${t.count}표)</span><button class="speak" aria-label="${esc(t.nickname)} 님의 이유 모두 읽어주기">🔊</button></div>` +
+      r.reasons.filter(x => x.nickname === t.nickname).map(x => `<div class="reason">${esc(x.reason)}</div>`).join('') + '</div>').join('') || '<p class="muted">투표 없음</p>'}
     </div></div>`)) return;
   $('back').onclick = () => { stopSpeech(); detail = null; render(); };
-  $('style').onchange = e => { voiceStyle = e.target.value; stopSpeech(); };
   app.querySelectorAll('.speak').forEach(b => b.onclick = () => speak(b));
 }
 
-/* 이유 읽어주기 (브라우저 내장 TTS). 다시 누르면 정지 */
-let speaking = null;
-// [높낮이 0~2, 속도]
-const VOICES = {'🎲 랜덤':null, '🐥 꼬마':[1.9,1.15], '🐻 아저씨':[0.3,0.85], '⚡ 속사포':[1.2,1.8], '🐢 느릿느릿':[0.7,0.6], '🙂 기본':[1,1]};
-let voiceStyle = '🎲 랜덤';
+/* 한 사람이 받은 이유를 이어서 읽기 (브라우저 내장 TTS). 다시 누르면 정지 */
+let speaking = null, queue = [], run = 0;   // queue: 재생 중 객체가 사라지지 않도록 보관
 function stopSpeech(){
+  run++;
   if (speaking) speaking.textContent = '🔊';
-  speaking = null;
+  speaking = null; queue = [];
   window.speechSynthesis?.cancel();
 }
 function speak(btn){
@@ -271,16 +266,19 @@ function speak(btn){
   const again = speaking === btn;
   stopSpeech();
   if (again) return;
-  const u = new SpeechSynthesisUtterance(btn.nextElementSibling.textContent);
-  u.lang = /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
-  const list = Object.values(VOICES).filter(Boolean);
-  [u.pitch, u.rate] = VOICES[voiceStyle] || list[Math.floor(Math.random() * list.length)];
-  const voices = (speechSynthesis.getVoices?.() || []).filter(v => v.lang.replace('_','-') === u.lang);
-  const better = voices.find(v => /Google|Natural|Premium|Enhanced/i.test(v.name));
-  if (better) u.voice = better;
-  u.onend = u.onerror = () => { if (speaking === btn) stopSpeech(); };
+  const mine = run;
+  const all = speechSynthesis.getVoices?.() || [];
+  queue = [...btn.closest('.person').querySelectorAll('.reason')].map(el => {
+    const u = new SpeechSynthesisUtterance(el.textContent);
+    u.lang = /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
+    const better = all.find(v => v.lang.replace('_','-') === u.lang && /Google|Natural|Premium|Enhanced/i.test(v.name));
+    if (better) u.voice = better;
+    u.onerror = () => { if (run === mine) stopSpeech(); };
+    return u;
+  });
+  queue[queue.length - 1].onend = () => { if (run === mine) stopSpeech(); };
   speaking = btn; btn.textContent = '⏹';
-  speechSynthesis.speak(u);
+  queue.forEach(u => speechSynthesis.speak(u));
 }
 
 function downloadCsv(){
