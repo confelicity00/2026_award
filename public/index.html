@@ -267,12 +267,9 @@ function speak(btn){
   stopSpeech();
   if (again) return;
   const mine = run;
-  const all = speechSynthesis.getVoices?.() || [];
   queue = [...btn.closest('.person').querySelectorAll('.reason')].map(el => {
     const u = new SpeechSynthesisUtterance(el.textContent);
     u.lang = /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
-    const better = all.find(v => v.lang.replace('_','-') === u.lang && /Google|Natural|Premium|Enhanced/i.test(v.name));
-    if (better) u.voice = better;
     u.onerror = () => { if (run === mine) stopSpeech(); };
     return u;
   });
