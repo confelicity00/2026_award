@@ -280,7 +280,7 @@ function speak(btn){
   if (!voices.length) loadVoices();
   // "이름 님, 두 표" 를 먼저 읽고 이유를 이어서 읽음
   const num = ['','한','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세','열네','열다섯','열여섯'];
-  const intro = `${btn.dataset.name} 님, ${num[btn.dataset.count] || btn.dataset.count} 표를 받았습니다.`;
+  const intro = `${btn.dataset.name} 님이, ${num[btn.dataset.count] || btn.dataset.count} 표를 받았습니다.`;
   const texts = [intro, ...[...btn.closest('.person').querySelectorAll('.reason')].map(el => el.textContent)];
   queue = texts.map((text, i) => {
     const u = new SpeechSynthesisUtterance(text);
