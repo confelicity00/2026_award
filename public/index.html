@@ -246,7 +246,7 @@ function reasonView(){
   const r = S.results[detail];
   if (!show('reason:' + detail, `<div class="slide"><button class="ghost" id="back">← 집계표로</button>
     <div class="card" style="margin-top:12px"><h2>${esc(r.title)}</h2>
-    ${r.tally.map(t => `<div class="person"><div class="who"><span>${esc(t.nickname)} (${t.count}표)</span><button class="speak" aria-label="${esc(t.nickname)} 님의 이유 모두 읽어주기">🔊</button></div>` +
+    ${r.tally.map(t => `<div class="person"><div class="who"><span>${esc(t.nickname)} (${t.count}표)</span><button class="speak" data-name="${esc(t.nickname)}" data-count="${t.count}" aria-label="${esc(t.nickname)} 님의 이유 모두 읽어주기">🔊</button></div>` +
       r.reasons.filter(x => x.nickname === t.nickname).map(x => `<div class="reason">${esc(x.reason)}</div>`).join('') + '</div>').join('') || '<p class="muted">투표 없음</p>'}
     </div></div>`)) return;
   $('back').onclick = () => { stopSpeech(); detail = null; render(); };
@@ -255,6 +255,16 @@ function reasonView(){
 
 /* 한 사람이 받은 이유를 이어서 읽기 (브라우저 내장 TTS). 다시 누르면 정지 */
 let speaking = null, queue = [], run = 0;   // queue: 재생 중 객체가 사라지지 않도록 보관
+// 음성 목록은 늦게 로드되므로 페이지를 열 때 미리 불러 둠 (첫 재생부터 같은 목소리)
+let voices = [];
+const loadVoices = () => { voices = window.speechSynthesis?.getVoices() || []; };
+loadVoices();
+window.speechSynthesis?.addEventListener('voiceschanged', loadVoices);
+// Google 음성 우선, 없으면 고품질 음성, 그것도 없으면 기기 기본 음성
+function pickVoice(lang){
+  const same = voices.filter(v => v.lang.replace('_','-') === lang);
+  return same.find(v => /Google/i.test(v.name)) || same.find(v => /Natural|Premium|Enhanced/i.test(v.name));
+}
 function stopSpeech(){
   run++;
   if (speaking) speaking.textContent = '🔊';
@@ -267,9 +277,16 @@ function speak(btn){
   stopSpeech();
   if (again) return;
   const mine = run;
-  queue = [...btn.closest('.person').querySelectorAll('.reason')].map(el => {
-    const u = new SpeechSynthesisUtterance(el.textContent);
-    u.lang = /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
+  if (!voices.length) loadVoices();
+  // "이름 님, 두 표" 를 먼저 읽고 이유를 이어서 읽음
+  const num = ['','한','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세','열네','열다섯','열여섯'];
+  const intro = `${btn.dataset.name} 님, ${num[btn.dataset.count] || btn.dataset.count} 표를 받았습니다.`;
+  const texts = [intro, ...[...btn.closest('.person').querySelectorAll('.reason')].map(el => el.textContent)];
+  queue = texts.map((text, i) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = i > 0 && /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
+    const voice = pickVoice(u.lang);
+    if (voice) u.voice = voice;
     u.onerror = () => { if (run === mine) stopSpeech(); };
     return u;
   });
