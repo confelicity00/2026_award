@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026 연말 시상식</title>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{--night:#0b1030;--gold:#f4cf73;--cream:#fff8e7;--ink:#2a2140;--red:#c8344f}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;font-family:'Gowun Dodum',sans-serif;color:var(--cream);
+  background:radial-gradient(ellipse at 50% -10%,#35316e 0,var(--night) 60%) fixed;overflow-x:hidden}
+canvas{position:fixed;inset:0;pointer-events:none;z-index:0}
+main{position:relative;z-index:1;max-width:460px;margin:0 auto;padding:28px 18px 48px}
+header{text-align:center;margin-bottom:22px}
+header small{letter-spacing:.3em;color:var(--gold)}
+h1{font-family:'Gowun Batang',serif;font-size:2rem;margin-top:6px;text-shadow:0 0 18px #f4cf7366}
+h2{font-family:'Gowun Batang',serif;font-size:1.25rem;margin-bottom:12px;text-align:center}
+.card{background:#ffffff12;border:1px solid #f4cf7355;border-radius:18px;padding:20px;margin-bottom:14px;backdrop-filter:blur(6px)}
+input,textarea{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid #d9c9a0;background:var(--cream);color:var(--ink)}
+textarea{min-height:90px;resize:vertical}
+button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:12px 18px;background:linear-gradient(#ffe29a,#e0ac45);color:var(--ink);font-weight:bold}
+button.wide{width:100%;margin-top:12px}
+button.ghost{background:none;border:1px solid var(--gold);color:var(--gold)}
+button:disabled{opacity:.4;cursor:default}
+.count{text-align:center;font-size:1.5rem;color:var(--gold)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
+.chips span{border:1px solid #f4cf7366;border-radius:99px;padding:3px 10px;font-size:.9rem}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.row b{width:26px;color:var(--gold)}
+.row button{padding:8px 13px}
+.muted{opacity:.7;text-align:center;font-size:.9rem;margin-top:10px}
+.ballot{background:var(--cream);color:var(--ink);border-radius:8px;padding:22px 18px;border-top:8px solid var(--red);box-shadow:0 14px 40px #0008}
+.ballot h2{border-bottom:2px dashed #c9b37a;padding-bottom:12px}
+.opt{display:flex;gap:10px;align-items:center;padding:11px 12px;border:1px solid #ddcfa8;border-radius:10px;margin-bottom:8px;cursor:pointer}
+.opt input{width:auto;accent-color:var(--red)}
+.opt:has(input:checked){border-color:var(--red);background:#c8344f14}
+.float{animation:float .6s ease-out}
+.slide{animation:slide .55s ease-out}
+.drop{animation:drop .65s ease-in forwards}
+@keyframes float{from{opacity:0;transform:translateY(80px)}to{opacity:1;transform:none}}
+@keyframes slide{from{opacity:0;transform:translateX(-110%)}to{opacity:1;transform:none}}
+@keyframes drop{to{opacity:0;transform:translateY(260px) scale(.15) rotate(8deg)}}
+.box{text-align:center;font-size:3.4rem;margin-top:14px}
+table{width:100%;border-collapse:collapse;margin-bottom:12px}
+th,td{padding:8px;border-bottom:1px solid #ffffff26;text-align:left}
+td:last-child,th:last-child{text-align:right}
+.reason button{float:right;background:none;border:1px solid #c9b37a;padding:4px 10px;margin:0 0 4px 8px}
+.reason{display:flow-root}
+.reason{background:var(--cream);color:var(--ink);border-radius:10px;padding:12px;margin-bottom:8px;white-space:pre-wrap;word-break:break-word}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:5;background:var(--red);padding:10px 18px;border-radius:99px;display:none;width:max-content;max-width:90vw}
+@media (prefers-reduced-motion:reduce){.float,.slide,.drop{animation-duration:.01s}canvas{display:none}}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<main>
+  <header><small>2026 → 2027</small><h1>🎆 연말 시상식 🎆</h1></header>
+  <div id="app"></div>
+</main>
+<div id="toast" role="alert"></div>
+
+<script>
+// 브라우저 → Netlify Function(/api) → Netlify Database
+async function call(name, args){
+  try {
+    const res = await fetch('/api', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({name, args})});
+    return await res.json();
+  } catch(e) { return {error:{message:'서버에 연결할 수 없습니다.'}}; }
+}
+
+const app = document.getElementById('app');
+const key = 'award:token';
+let token = sessionStorage.getItem(key);
+let S = null;            // 서버 상태
+let drawn = '';          // 같은 화면을 다시 그리지 않기 위한 표식
+let detail = null;       // 이유 보기 중인 상 번호
+let sending = false;
+let titles = JSON.parse(localStorage.getItem('titles') || '[""]');
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block';
+  clearTimeout(t.h); t.h=setTimeout(()=>t.style.display='none',3000); }
+
+async function rpc(name, args){
+  const {data, error} = await call(name, args);
+  if (error) { toast(error.message); throw error; }
+  return data;
+}
+
+async function refresh(){
+  if (!token) return render();
+  const {data, error} = await call('get_state', {p_token: token});
+  if (error) return toast(error.message);
+  if (!data) { token = null; detail = null; stopSpeech(); sessionStorage.removeItem(key); }
+  S = data; render();
+}
+async function loop(){ try { if (!sending) await refresh(); } finally { setTimeout(loop, 1500); } }
+
+function render(){
+  if (!token || !S) return joinView();
+  if (S.status === 'waiting') return S.me.is_host ? hostView() : guestView();
+  if (S.status === 'voting') {
+    if (!S.me.is_ready) return show('excluded', '<div class="card"><h2>투표가 이미 시작되었습니다</h2><p class="muted">준비를 누른 인원만 참여할 수 있습니다. 결과는 마감 후 표시됩니다.</p></div>');
+    const next = S.awards.find(a => !S.my_votes.includes(a.id));
+    return next ? ballotView(next) : waitView();
+  }
+  return detail === null ? resultView() : reasonView();
+}
+function show(mark, html){ if (drawn === mark) return false; drawn = mark; app.innerHTML = html; return true; }
+
+/* 1. ID와 닉네임 */
+function joinView(){
+  if (!show('join', `<div class="card float"><h2>시상식 입장</h2>
+    <input id="code" maxlength="4" inputmode="numeric" placeholder="ID 4자리 (예: 0001)">
+    <input id="nick" maxlength="20" placeholder="닉네임 (재입장 시 비워두기)" style="margin-top:8px">
+    <button class="wide" id="go">입장하기</button>
+    <p class="muted">탭을 닫았다면 같은 ID로 다시 입장하십시오.</p></div>`)) return;
+  $('go').onclick = async () => {
+    const code = $('code').value.trim();
+    if (!/^00(0[0-9]|1[0-5])$/.test(code)) return toast('ID는 0000~0015 중에서 입력하십시오.');
+    $('go').disabled = true;
+    try {
+      token = (await rpc('enter_room', {p_code: code, p_nickname: $('nick').value})).token;
+      sessionStorage.setItem(key, token);
+      await refresh();
+    } catch(e) { if ($('go')) $('go').disabled = false; }
+  };
+}
+
+const people = () => `<div class="count">${S.people.length}명 참석 중</div>
+  <div class="chips">${S.people.map(p => `<span>${esc(p.nickname)}</span>`).join('')}</div>`;
+
+/* 2. 주최자 대기실: 인원 영역만 갱신해 입력 중인 내용을 보존 */
+function hostView(){
+  if (show('host', `<div class="card"><div id="people"></div>
+      <button class="wide ghost" id="copy">초대 링크 복사</button></div>
+    <div class="card"><h2>🏆 상 이름</h2><div id="list"></div>
+      <button class="ghost" id="add">＋ 추가</button></div>
+    <button class="wide" id="start">투표 시작하기</button>`)) {
+    $('copy').onclick = () => navigator.clipboard.writeText(location.href)
+      .then(() => toast('링크를 복사했습니다.'), () => prompt('링크를 복사하십시오.', location.href));
+    $('add').onclick = () => { titles.push(''); drawTitles(); $('list').lastElementChild.querySelector('input').focus(); };
+    $('start').onclick = async () => {
+      $('start').disabled = true;
+      try { await rpc('start_voting', {p_token: token, p_titles: titles}); await refresh(); }
+      catch(e) { if ($('start')) $('start').disabled = false; }
+    };
+    drawTitles();
+  }
+  $('people').innerHTML = people();
+}
+function drawTitles(){
+  const save = () => localStorage.setItem('titles', JSON.stringify(titles));
+  $('list').innerHTML = titles.map((t,i) => `<div class="row"><b>${i+1}.</b>
+    <input maxlength="60" data-i="${i}" value="${esc(t)}" placeholder="예) 올해의 분위기 메이커">
+    <button class="ghost" data-del="${i}" aria-label="삭제">✕</button></div>`).join('');
+  $('list').querySelectorAll('input').forEach(e => e.oninput = () => { titles[e.dataset.i] = e.value; save(); });
+  $('list').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    titles.splice(b.dataset.del, 1); if (!titles.length) titles = ['']; save(); drawTitles(); });
+  save();
+}
+
+/* 3. 참가자 대기실 */
+function guestView(){
+  if (show('guest', `<div class="card"><h2 id="hi"></h2><div id="people"></div>
+      <button class="wide" id="ready"></button><p class="muted" id="hint"></p></div>`)) {
+    $('ready').onclick = async () => { await rpc('set_ready', {p_token: token, p_ready: !S.me.is_ready}); await refresh(); };
+  }
+  $('hi').textContent = S.me.nickname + ' 님';
+  $('people').innerHTML = people();
+  $('ready').textContent = S.me.is_ready ? '✔ 준비 완료 (취소)' : '준비';
+  $('hint').textContent = S.me.is_ready ? '주최자가 시작하기를 기다리는 중입니다.' : '준비를 눌러야 참석 인원에 포함됩니다.';
+}
+
+/* 4. 투표지 */
+function ballotView(a){
+  const mark = 'ballot:' + a.id;
+  if (drawn === mark) return;
+  const n = S.awards.findIndex(x => x.id === a.id);
+  const first = n === 0;
+  drawn = mark;
+  const html = `<div class="ballot ${first ? 'float' : 'slide'}" id="ballot">
+      <p style="text-align:center">${n+1} / ${S.awards.length}</p><h2>${esc(a.title)}</h2>
+      ${S.people.map(p => `<label class="opt"><input type="radio" name="pick" value="${p.id}">${esc(p.nickname)}</label>`).join('')}
+      <textarea id="reason" maxlength="500" placeholder="선택한 이유 (필수)"></textarea>
+      <button class="wide" id="vote" disabled>투표함에 넣기</button></div><div class="box">🗳️</div>`;
+  const open = () => {
+    app.innerHTML = html;
+    const check = () => $('vote').disabled = !(app.querySelector('[name=pick]:checked') && $('reason').value.trim());
+    app.querySelectorAll('[name=pick]').forEach(r => r.onchange = check);
+    $('reason').oninput = check;
+    $('vote').onclick = async () => {
+      sending = true; $('vote').disabled = true;
+      try {
+        await rpc('cast_vote', {p_token: token, p_award: a.id,
+          p_nominee: app.querySelector('[name=pick]:checked').value, p_reason: $('reason').value});
+        $('ballot').classList.remove('float','slide'); $('ballot').classList.add('drop');
+        await new Promise(r => setTimeout(r, 650));
+        await refresh();
+      } catch(e) { if ($('vote')) check(); }
+      finally { sending = false; }
+    };
+  };
+  if (first) { app.innerHTML = '<div class="card float"><h2>곧 투표가 시작합니다</h2></div>'; setTimeout(() => { if (drawn === mark) open(); }, 2000); }
+  else open();
+}
+
+/* 5. 내 투표 완료 → 다른 사람 대기 */
+function waitView(){
+  if (show('wait', `<div class="card float"><h2>질문이 끝났습니다.</h2>
+      <p class="count" id="prog"></p><p class="muted">전원이 완료하면 결과가 공개됩니다.</p>
+      ${S.me.is_host ? '<button class="wide ghost" id="close">지금 마감하고 결과 보기</button>' : ''}</div>
+      <button class="wide" disabled>CSV 다운로드 (마감 후 활성화)</button>`) && S.me.is_host) {
+    $('close').onclick = async () => {
+      if (!confirm('미완료 인원의 남은 표는 제외됩니다. 마감하시겠습니까?')) return;
+      await rpc('close_voting', {p_token: token}); await refresh();
+    };
+  }
+  $('prog').textContent = `${S.done} / ${S.people.length}명 완료`;
+}
+
+/* 6. 집계표 */
+function resultView(){
+  if (!show('result', `<div class="card float"><h2>질문이 끝났습니다.</h2><p class="muted">✨ 결과 발표 ✨</p></div>` +
+    S.results.map((r,i) => `<div class="card"><h2>${i+1}. ${esc(r.title)}</h2>
+      <table><tr><th>순위</th><th>닉네임</th><th>득표</th></tr>${r.tally.map(t => {
+        const rank = 1 + r.tally.filter(x => x.count > t.count).length;
+        return `<tr><td>${rank === 1 ? '👑' : rank}</td><td>${esc(t.nickname)}</td><td>${t.count}표</td></tr>`;
+      }).join('') || '<tr><td colspan="3">투표 없음</td></tr>'}</table>
+      <button class="ghost" data-i="${i}">이유를 표시하기</button></div>`).join('') +
+    `<button class="wide" id="csv">CSV 다운로드</button>` +
+    (S.me.is_host ? '<button class="wide ghost" id="reset">처음부터 다시 (전체 삭제)</button>' : ''))) return;
+  if ($('reset')) $('reset').onclick = async () => {
+    if (!confirm('참가자와 투표 결과가 모두 삭제됩니다. CSV를 받으셨습니까?')) return;
+    await rpc('reset_room', {p_token: token}); localStorage.removeItem('titles'); titles = ['']; await refresh();
+  };
+  app.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { detail = +b.dataset.i; render(); scrollTo(0,0); });
+  $('csv').onclick = downloadCsv;
+}
+
+/* 7. 이유 전용 화면 */
+function reasonView(){
+  const r = S.results[detail];
+  if (!show('reason:' + detail, `<div class="slide"><button class="ghost" id="back">← 집계표로</button>
+    <div class="card" style="margin-top:12px"><h2>${esc(r.title)}</h2>
+    ${r.tally.map(t => `<p style="color:var(--gold);margin:14px 0 6px">${esc(t.nickname)} (${t.count}표)</p>` +
+      r.reasons.filter(x => x.nickname === t.nickname).map(x => `<div class="reason"><button class="speak" aria-label="이유 읽어주기">🔊</button><span>${esc(x.reason)}</span></div>`).join('')).join('') || '<p class="muted">투표 없음</p>'}
+    </div></div>`)) return;
+  $('back').onclick = () => { stopSpeech(); detail = null; render(); };
+  app.querySelectorAll('.speak').forEach(b => b.onclick = () => speak(b));
+}
+
+/* 이유 읽어주기 (브라우저 내장 TTS). 다시 누르면 정지 */
+let speaking = null;
+function stopSpeech(){
+  if (speaking) speaking.textContent = '🔊';
+  speaking = null;
+  window.speechSynthesis?.cancel();
+}
+function speak(btn){
+  if (!window.speechSynthesis) return toast('이 브라우저는 읽어주기를 지원하지 않습니다. Chrome이나 Safari로 열어 주십시오.');
+  const again = speaking === btn;
+  stopSpeech();
+  if (again) return;
+  const u = new SpeechSynthesisUtterance(btn.nextElementSibling.textContent);
+  u.lang = /[\u3040-\u30ff]/.test(u.text) ? 'ja-JP' : 'ko-KR';   // 가나가 있으면 일본어
+  u.onend = u.onerror = () => { if (speaking === btn) stopSpeech(); };
+  speaking = btn; btn.textContent = '⏹';
+  speechSynthesis.speak(u);
+}
+
+function downloadCsv(){
+  // 수식으로 해석될 수 있는 값은 앞에 ' 를 붙임
+  const cell = v => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g,'""') + '"'; };
+  const rows = [['번호','상 이름','선택된 사람','득표수','이유']];
+  S.results.forEach((r,i) => r.reasons.forEach(x => rows.push(
+    [i+1, r.title, x.nickname, r.tally.find(t => t.nickname === x.nickname).count, x.reason])));
+  const a = document.createElement('a');   // BOM: 엑셀 한글 깨짐 방지
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
+  a.download = '2026_연말시상식_결과.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* 배경: 눈과 불꽃 */
+const cv = $('fx'), cx = cv.getContext('2d');
+const size = () => { cv.width = innerWidth; cv.height = innerHeight; };
+size(); addEventListener('resize', size);
+const snow = Array.from({length:60}, () => ({x:Math.random(), y:Math.random(), r:Math.random()*2+.5}));
+let sparks = [], tick = 0;
+(function draw(){
+  cx.clearRect(0,0,cv.width,cv.height);
+  cx.fillStyle = '#ffffff99';
+  snow.forEach(f => { f.y = (f.y + f.r*.0004) % 1; cx.beginPath(); cx.arc(f.x*cv.width, f.y*cv.height, f.r, 0, 7); cx.fill(); });
+  if (tick++ % 110 === 0) {
+    const x = Math.random()*cv.width, y = Math.random()*cv.height*.4, c = ['#f4cf73','#ff8fa3','#9ad1ff'][tick%3];
+    for (let i=0;i<36;i++){ const g=i/36*6.28, v=1+Math.random()*1.5; sparks.push({x,y,c,dx:Math.cos(g)*v,dy:Math.sin(g)*v,life:60}); }
+  }
+  sparks = sparks.filter(p => p.life-- > 0);
+  sparks.forEach(p => { p.x+=p.dx; p.y+=p.dy; p.dy+=.02; cx.globalAlpha=p.life/60; cx.fillStyle=p.c; cx.fillRect(p.x,p.y,2.5,2.5); });
+  cx.globalAlpha = 1;
+  requestAnimationFrame(draw);
+})();
+
+loop();
+</script>
+</body>
+</html>

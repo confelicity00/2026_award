@@ -1,0 +1,8 @@
+{
+  "name": "year-end-award",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/database": "latest"
+  }
+}
